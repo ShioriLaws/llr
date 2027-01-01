@@ -201,6 +201,8 @@ export class CheckboxInteractionController {
                 const rect = direct.getBoundingClientRect();
                 const center = { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
                 const line = this.resolveLineIndex(view.editor, direct) ?? this.resolveLineIndex(view.editor, direct, center);
+                // Nested (indented) tasks are not LLR tasks: let Obsidian toggle them natively.
+                if (this.isNestedTaskLine(view.editor, line)) return null;
                 return { checkbox: direct, lineIndex: this.isTaskLine(view.editor, line) ? line : null };
             }
         }
@@ -226,11 +228,20 @@ export class CheckboxInteractionController {
         // Never dispatch a task action unless the actual editor line is a Markdown task.
         if (!this.isTaskLine(view.editor, lineIndex)) return null;
 
+        // LLR only transforms top-level tasks. Intercepting a nested (indented) task's click
+        // would swallow it without any change, so leave it to Obsidian's native toggle.
+        if (this.isNestedTaskLine(view.editor, lineIndex)) return null;
+
         return { checkbox, lineIndex };
     }
 
     private isTaskLine(editor: Editor, line: number | null): boolean {
         return line !== null && /^\s*(?:[-*+]|\d+[.)])\s+\[[^\]\r\n]\](?:\s|$)/.test(editor.getLine(line));
+    }
+
+    private isNestedTaskLine(editor: Editor, line: number | null): boolean {
+        if (line === null || !this.isTaskLine(editor, line)) return false;
+        return /^\s+/.test(editor.getLine(line));
     }
 
     private isCoordInsideElement(x: number, y: number, el: HTMLElement, padding = 0): boolean {

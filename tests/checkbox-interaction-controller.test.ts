@@ -157,7 +157,7 @@ describe('CheckboxInteractionController', () => {
         expect(delegate.onCheckboxPress).not.toHaveBeenCalled();
     });
 
-    function setupCheckbox(mobile: boolean) {
+    function setupCheckbox(mobile: boolean, lineText = '- [ ] test task') {
         vi.useFakeTimers();
         Platform.isMobile = mobile;
 
@@ -196,7 +196,7 @@ describe('CheckboxInteractionController', () => {
         const app = {
             workspace: {
                 getActiveViewOfType: vi.fn(() => ({
-                    editor: { getLine: () => '- [ ] test task' },
+                    editor: { getLine: () => lineText },
                     contentEl: { contains: () => true },
                 })),
             },
@@ -260,5 +260,23 @@ describe('CheckboxInteractionController', () => {
             expect(delegate.onCheckboxPress).toHaveBeenNthCalledWith(2, 'short', 4);
         },
     );
+
+    it.each([
+        { scenario: 'desktop', mobile: false, lineText: '    - [ ] nested task' },
+        { scenario: 'desktop (tab indent)', mobile: false, lineText: '\t- [x] nested done' },
+        { scenario: 'mobile', mobile: true, lineText: '    - [ ] nested task' },
+    ])('leaves a nested (indented) task checkbox to Obsidian on $scenario', ({ mobile, lineText }) => {
+        const { controller, delegate, event } = setupCheckbox(mobile, lineText);
+
+        controller.onPointerDown(event);
+        vi.advanceTimersByTime(2000);
+        controller.onPointerUp(event);
+        controller.onDocumentClick(event);
+        vi.runAllTimers();
+
+        expect(event.preventDefault).not.toHaveBeenCalled();
+        expect(event.stopImmediatePropagation).not.toHaveBeenCalled();
+        expect(delegate.onCheckboxPress).not.toHaveBeenCalled();
+    });
 
 });
