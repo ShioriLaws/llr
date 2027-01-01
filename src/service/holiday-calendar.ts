@@ -1,15 +1,18 @@
 /**
  * Holiday calendar (fork: ShioriLaws/llr).
  *
- * Reads a plain Markdown note that lists holidays and long breaks, one per line:
+ * Reads a plain Markdown note that lists holidays and long breaks as bullet items that
+ * START with a date or a date range:
  *
  *   - 2027-01-18 MLK Day
- *   - 2027-12-24〜2027-01-02 年末年始
+ *   - 2027-12-24〜2028-01-02 年末年始
  *   - 2027-07-05 ~ 2027-07-09
  *
- * Any text around the dates is a free label. Single dates and ranges (〜 ～ ~ .. – — to, or
- * a hyphen surrounded by spaces) are recognized. Invalid dates (e.g. 2027-02-30) are ignored,
- * never rolled over. The note's frontmatter is ignored.
+ * Text after the date is a free label. Ranges use 〜 ～ ~ .. – — to, or a hyphen surrounded by
+ * spaces. Only bullet lines beginning with a date count, so prose and examples elsewhere in the
+ * note (headings, explanations, inline code) are never read as holidays.
+ * Invalid dates (e.g. 2027-02-30, 2026-11-225) and reversed ranges are ignored, never rolled
+ * over or swapped: a mistake should hide nothing rather than hide months.
  * Routines with `skip_holidays: true` are not shown on these dates.
  */
 
@@ -18,9 +21,9 @@ export interface HolidayRange {
     end: string;   // YYYY-MM-DD, inclusive
 }
 
-const DATE = String.raw`(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)`;
+const DATE = String.raw`(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)`;
 const SEPARATOR = String.raw`\s*(?:〜|～|~|\.\.|–|—|to)\s*|\s+-\s+`;
-const RANGE_OR_DATE = new RegExp(`${DATE}(?:(?:${SEPARATOR})${DATE})?`, 'g');
+const HOLIDAY_ITEM = new RegExp(String.raw`^\s*[-*+]\s+${DATE}(?:(?:${SEPARATOR})${DATE})?`);
 
 function normalizeDate(y: string, m: string, d: string): string | null {
     const year = Number(y);
@@ -34,16 +37,14 @@ function normalizeDate(y: string, m: string, d: string): string | null {
 
 export function parseHolidayText(text: string): HolidayRange[] {
     const ranges: HolidayRange[] = [];
-    // Frontmatter dates (created:, updated: ...) are metadata, not holidays.
-    const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
-    for (const line of body.split(/\r?\n/)) {
-        for (const match of line.matchAll(RANGE_OR_DATE)) {
-            const start = normalizeDate(match[1], match[2], match[3]);
-            if (!start) continue;
-            const end = match[4] ? normalizeDate(match[4], match[5], match[6]) : start;
-            if (!end) continue;
-            ranges.push(start <= end ? { start, end } : { start: end, end: start });
-        }
+    for (const line of text.split(/\r?\n/)) {
+        const match = HOLIDAY_ITEM.exec(line);
+        if (!match) continue;
+        const start = normalizeDate(match[1], match[2], match[3]);
+        if (!start) continue;
+        const end = match[4] ? normalizeDate(match[4], match[5], match[6]) : start;
+        if (!end || end < start) continue;
+        ranges.push({ start, end });
     }
     return ranges;
 }
