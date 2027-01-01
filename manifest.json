@@ -1,9 +1,9 @@
 {
-    "id": "llr",
-    "name": "Live Life Recording",
-    "version": "0.5.5",
+    "id": "llr-shiori",
+    "name": "Live Life Recording (Shiori)",
+    "version": "0.5.5-shiori.1",
     "minAppVersion": "1.7.2",
-    "description": "Operate tasks directly in Markdown with start/finish records, routine insertion, and a lightweight daily summary.",
+    "description": "Shiori's fork of LLR. Operate tasks directly in Markdown with start/finish records, routine insertion, and a lightweight daily summary.",
     "author": "goryugo",
     "authorUrl": "https://goryugo.com",
     "isDesktopOnly": false
