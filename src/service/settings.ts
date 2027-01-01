@@ -26,6 +26,8 @@ export interface LlrSettings {
     srsGrowthEnabled: boolean;
     srsMaxDaily: number;
     sectionDefinitions: SectionDefinition[];
+    /** Fork: vault path of the holiday note ('' = off). */
+    holidayNotePath: string;
 }
 
 export const DEFAULT_ROUTINE_FOLDER = 'routine';
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: LlrSettings = {
         { time: '1200', label: '午後' },
         { time: '1800', label: '夜' },
     ],
+    holidayNotePath: '',
 };
 
 /** 'HHmm' 文字列を比較用の数値（HH*100+mm）へ。形式・範囲が不正なら null。 */
@@ -89,6 +92,14 @@ export function normalizeRoutineFolder(value: unknown): string {
 
 // Daily Notes プラグインの folder が空のときだけ使う補完値。
 // 空文字は「補完なし（プラグインに完全に従う）」を意味するので、ルーチンと違って既定フォルダには倒さない。
+/** Fork: holiday note path. '' = off. `.md` is added when omitted. */
+export function normalizeHolidayNotePath(value: unknown): string {
+    const asText = typeof value === 'string' ? value.trim() : '';
+    if (!asText) return '';
+    const path = normalizePath(asText).replace(/^\/+/, '');
+    return path.toLowerCase().endsWith('.md') ? path : `${path}.md`;
+}
+
 export function normalizeDailyNoteFolder(value: unknown): string {
     const asText = typeof value === 'string' ? value : '';
     if (!asText.trim()) return '';

@@ -369,5 +369,24 @@ export class LlrSettingTab extends PluginSettingTab {
                 });
                 search.inputEl.addEventListener('blur', () => { void commit(); });
             });
+
+        // Fork: holiday note used by routines with `skip_holidays: true`.
+        new Setting(containerEl)
+            .setName(this.plugin.t('settings.holidayNote.name'))
+            .setDesc(this.plugin.t('settings.holidayNote.desc'))
+            .addText((text) => {
+                text.setPlaceholder('02_Area/Calendar/休日.md');
+                text.setValue(this.plugin.getHolidayNotePath());
+                const commit = async () => {
+                    await this.plugin.setHolidayNotePath(text.getValue());
+                    text.setValue(this.plugin.getHolidayNotePath());
+                };
+                text.inputEl.addEventListener('keydown', (ev) => {
+                    if (ev.isComposing || ev.key !== 'Enter') return;
+                    ev.preventDefault();
+                    void commit();
+                });
+                text.inputEl.addEventListener('blur', () => { void commit(); });
+            });
     }
 }

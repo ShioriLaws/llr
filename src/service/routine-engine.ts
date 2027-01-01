@@ -30,6 +30,8 @@ interface RoutineEngineOptions {
     onNotice?: (message: string, timeout?: number) => void;
     routineFolder?: string;
     srsGrowthEnabled?: boolean;
+    /** Fork: returns true when a YYYY-MM-DD date is listed in the holiday note. */
+    isHoliday?: (dateStr: string) => boolean;
 }
 
 export interface RoutineNote {
@@ -43,6 +45,7 @@ export interface RoutineNote {
     rollover?: boolean;
     repeatExplicit?: boolean; // repeat/frequency/schedule が明示されていたか
     isSrs?: boolean;
+    skipHolidays?: boolean;   // fork: skip_holidays: true なら休日ノートの日付には出さない
 }
 
 export type RoutineCompletionMode = 'normal' | 'advanceFromDue';
@@ -108,6 +111,7 @@ export class RoutineEngine {
     private pendingTimers: Map<string, PendingRoutineUpdate> = new Map();
     private onDebugEvent?: (event: RoutineEngineDebugEvent) => void;
     private onNotice?: (message: string, timeout?: number) => void;
+    private isHoliday?: (dateStr: string) => boolean;
 
     constructor(app: App, options: RoutineEngineOptions = {}) {
         this.app = app;
@@ -115,6 +119,7 @@ export class RoutineEngine {
         this.onNotice = options.onNotice;
         this.routineFolder = this.normalizeRoutineFolder(options.routineFolder);
         this.srsGrowthEnabled = options.srsGrowthEnabled ?? false;
+        this.isHoliday = options.isHoliday;
     }
 
     setSrsGrowthEnabled(enabled: boolean): void {
@@ -351,6 +356,7 @@ export class RoutineEngine {
             next_due: typeof fm.next_due === 'string' ? fm.next_due : undefined,
             rollover: this.resolveRollover(fm.rollover),
             repeatExplicit,
+            skipHolidays: fm.skip_holidays === true,
         };
     }
 
@@ -768,6 +774,16 @@ export class RoutineEngine {
 
             const note = this.readRoutineNote(child);
             if (!note) continue;
+
+            // Fork: a holiday hides the routine for that day only. Nothing is written, so the
+            // next working day resolves its due date as usual (rollover rules unchanged).
+            if (note.skipHolidays && this.isHoliday?.(toDateString(today))) {
+                this.emitDebugEvent('fetchDueRoutines:skip-holiday', {
+                    file: note.file.path,
+                    date: toDateString(today),
+                });
+                continue;
+            }
 
             let displayDue: string | null;
             let nextDue: string | undefined;

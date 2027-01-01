@@ -590,6 +590,30 @@ describe('RoutineEngine', () => {
             expect(results[0].file.path).toBe('routines/repeat/today.md');
         });
 
+        it.each([
+            { scenario: 'skip_holidays routine on a holiday', skip: true, date: '2027-01-18', shown: false },
+            { scenario: 'skip_holidays routine on a working day', skip: true, date: '2027-01-19', shown: true },
+            { scenario: 'routine without skip_holidays on a holiday', skip: false, date: '2027-01-18', shown: true },
+        ])('fork: $scenario', async ({ skip, date, shown }) => {
+            const isHoliday = vi.fn((d: string) => d === '2027-01-18');
+            const holidayEngine = new RoutineEngine(mockApp as any, { isHoliday });
+            const routineFile = makeFile('routine/work.md');
+            mockApp.vault.getFolderByPath.mockReturnValue({ children: [routineFile] });
+            mockApp.metadataCache.getFileCache.mockReturnValue({
+                frontmatter: {
+                    repeat: 'every day',
+                    next_due: date,
+                    ...(skip ? { skip_holidays: true } : {}),
+                },
+            });
+            const updateSpy = vi.spyOn(holidayEngine, 'updateNextDue').mockResolvedValue();
+
+            const results = await holidayEngine.fetchDueRoutines(new Date(`${date}T12:00:00`));
+
+            expect(results).toHaveLength(shown ? 1 : 0);
+            expect(updateSpy).not.toHaveBeenCalled(); // skipping never rewrites next_due
+        });
+
         it('shows overdue completion-anchored routines every day until completed (rollover)', async () => {
             const routineFile = makeFile('routine/sticky.md');
             mockApp.vault.getFolderByPath.mockReturnValue({ children: [routineFile] });

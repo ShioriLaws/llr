@@ -24,7 +24,8 @@ import { RoutineCompletionSnapshotStore, buildRoutineCompletionSignature } from 
 import { DailyNoteAutoInsertController } from './service/daily-note-auto-insert';
 import { TaskParser } from './service/task-parser';
 import { TranslationKey, UILanguage, resolveLanguage, translate } from './i18n';
-import { DEFAULT_SETTINGS, LlrSettings, SectionDefinition, normalizeDailyNoteFolder, normalizeRoutineFolder, normalizeSectionDefinitions, parseSectionTimeToInt } from './service/settings';
+import { DEFAULT_SETTINGS, LlrSettings, SectionDefinition, normalizeDailyNoteFolder, normalizeHolidayNotePath, normalizeRoutineFolder, normalizeSectionDefinitions, parseSectionTimeToInt } from './service/settings';
+import { isHolidayDate, parseHolidayText, type HolidayRange } from './service/holiday-calendar';
 import { LlrSettingTab } from './view/settings-tab';
 import { compareSectionBoundaries, resolveSectionLabel } from './service/section-timeline';
 import { SRS_BATCH_END, SRS_BATCH_DONE, isSrsBatchAllComplete, collectLinkedBasenames, sortSrsCandidatesByOverdue, formatSrsTaskLine, buildSrsBatchBlock } from './service/srs-batch';
@@ -65,6 +66,7 @@ const SKIP_COMMAND_ID = 'skip-task-log-only';
 
 export default class LlrPlugin extends Plugin {
     private routineEngine: RoutineEngine;
+    private holidayRanges: HolidayRange[] = [];
     settings: LlrSettings = DEFAULT_SETTINGS;
     private statusBar: HTMLElement;
     private statusBarDebounce: ReturnType<typeof setTimeout> | null = null;
@@ -116,6 +118,7 @@ export default class LlrPlugin extends Plugin {
         this.routineEngine = new RoutineEngine(this.app, {
             routineFolder: this.settings.routineFolder,
             srsGrowthEnabled: this.settings.srsGrowthEnabled,
+            isHoliday: (dateStr) => isHolidayDate(this.holidayRanges, dateStr),
             onDebugEvent: (event) => this.handleRoutineEngineDebugEvent(event),
             onNotice: (message, timeout) => this.showLlrNotice(message, timeout),
         });
@@ -524,6 +527,7 @@ export default class LlrPlugin extends Plugin {
         merged.routineFolder = normalizeRoutineFolder(loaded?.routineFolder ?? merged.routineFolder);
         merged.dailyNoteFolder = normalizeDailyNoteFolder(loaded?.dailyNoteFolder ?? merged.dailyNoteFolder);
         merged.sectionDefinitions = normalizeSectionDefinitions(loaded?.sectionDefinitions ?? merged.sectionDefinitions);
+        merged.holidayNotePath = normalizeHolidayNotePath(loaded?.holidayNotePath ?? merged.holidayNotePath);
         merged.srsGrowthEnabled = Boolean(loaded?.srsGrowthEnabled ?? merged.srsGrowthEnabled);
         merged.srsMaxDaily = (typeof loaded?.srsMaxDaily === 'number' && Number.isInteger(loaded.srsMaxDaily) && loaded.srsMaxDaily >= 0)
             ? loaded.srsMaxDaily
@@ -576,6 +580,29 @@ export default class LlrPlugin extends Plugin {
 
     getRoutineFolder(): string {
         return this.settings.routineFolder;
+    }
+
+    getHolidayNotePath(): string {
+        return this.settings.holidayNotePath;
+    }
+
+    async setHolidayNotePath(path: string): Promise<void> {
+        this.settings.holidayNotePath = normalizeHolidayNotePath(path);
+        await this.saveSettings();
+        await this.refreshHolidays();
+        this.debugLog('Holiday note updated', { path: this.settings.holidayNotePath, ranges: this.holidayRanges.length });
+    }
+
+    /** Fork: load holiday ranges from the configured note ('' or missing note = no holidays). */
+    private async refreshHolidays(): Promise<void> {
+        const path = this.settings.holidayNotePath;
+        const file = path ? this.app.vault.getFileByPath(path) : null;
+        if (!file) {
+            if (path) this.debugLog('Holiday note not found', { path });
+            this.holidayRanges = [];
+            return;
+        }
+        this.holidayRanges = parseHolidayText(await this.app.vault.cachedRead(file));
     }
 
     getDailyNoteFolder(): string {
@@ -2009,8 +2036,9 @@ export default class LlrPlugin extends Plugin {
     }
 
 
-    // eslint-disable-next-line @typescript-eslint/require-await -- Callers await in async chains; body is sync today but the Promise contract is preserved
     private async buildRoutineInsertLines(targetDate: Date): Promise<string[]> {
+        // Fork: re-read the holiday note each time so edits apply without a reload.
+        await this.refreshHolidays();
         const dueRoutines = this.routineEngine.fetchDueRoutines(targetDate);
 
         if (dueRoutines.length === 0) {
